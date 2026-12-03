@@ -2,11 +2,12 @@
 # Usage:
 #   ./aoc new  DAY                   create the files for a day
 #   ./aoc run  DAY [go|roc|rust]     solve your input, and show the time
+#   ./aoc bench DAY [go|roc|rust]    time only your code, over many calls
 #   ./aoc test [DAY] [go|roc|rust]   compare answers with the files in data/
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-usage() { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }
+usage() { sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2; }
 
 # Turn 1 or 01 into 01.
 pad() {
@@ -66,8 +67,26 @@ run() { # day [lang]
     for part in 1 2; do
       t0=$(date +%s%N)
       out=$("build/day$1-$l" $part <"data/$1/input.txt")
+      [[ $out != 0 ]] || out=TODO
       echo "day $1 $l part $part: $out ($((($(date +%s%N) - t0) / 1000000)) ms)"
     done
+  done
+}
+
+# Each program prints "PART NANOSECONDS CALLS" or "PART TODO".
+bench() { # day [lang]
+  local l found out
+  found=$(langs "$@")
+  [[ -n $found ]] || { echo "No solution for day $1" >&2; exit 1; }
+  [[ -s data/$1/input.txt ]] || { echo "data/$1/input.txt is missing or empty" >&2; exit 1; }
+  # Build everything first, so builds do not disturb the timing.
+  for l in $found; do build "$1" "$l"; done
+  for l in $found; do
+    out=$("build/day$1-$l" bench <"data/$1/input.txt")
+    awk -v name="day $1 $l" '
+      $2 == "TODO" { printf "%-12s part %s: TODO\n", name, $1; next }
+      { printf "%-12s part %s: %10.2f µs (%d calls)\n", name, $1, $2 / 1000, $3 }
+    ' <<<"$out"
   done
 }
 
@@ -86,10 +105,10 @@ test_day() { # day [lang]
         want=$(<"${txt%.txt}.part$part")
         if ! got=$("build/day$1-$l" $part <"$txt"); then
           echo "FAIL $name: program failed"; fail=$((fail + 1))
-        elif [[ $got == TODO ]]; then
-          echo "todo $name"; skip=$((skip + 1))
         elif [[ $got == "$want" ]]; then
           echo "ok   $name"; pass=$((pass + 1))
+        elif [[ $got == 0 ]]; then # An unsolved part returns 0.
+          echo "todo $name"; skip=$((skip + 1))
         else
           echo "FAIL $name: got '$got', want '$want'"; fail=$((fail + 1))
         fi
@@ -118,6 +137,7 @@ if [[ $# -gt 0 ]]; then day=$(pad "$1") || usage; set -- "$day" "${@:2}"; fi
 case $cmd in
   new) [[ $# -eq 1 ]] || usage; new "$1" ;;
   run) [[ $# -ge 1 ]] || usage; run "$@" ;;
+  bench) [[ $# -ge 1 ]] || usage; bench "$@" ;;
   test) test_all "$@" ;;
   *) usage ;;
 esac

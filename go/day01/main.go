@@ -4,23 +4,24 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+
+	"aoc2026/bench"
 )
 
-func part1(input string) any {
-	return run(input, false)
-}
-
-func part2(input string) any {
+func part1(input string) int {
 	return run(input, true)
 }
 
+func part2(input string) int {
+	return run(input, false)
+}
+
 func run(input string, desc bool) int {
-	m := make(map[int]int)
+	counts := make(map[int]int)
 
 	for line := range strings.SplitSeq(input, "\n") {
 		n, err := strconv.Atoi(line)
@@ -29,27 +30,32 @@ func run(input string, desc bool) int {
 			panic(err)
 		}
 
-		m[n]++
+		counts[n]++
 	}
 
-	keys := slices.Collect(maps.Keys(m))
+	type entry struct{ value, count int }
 
-	slices.SortFunc(keys, func(a, b int) int {
+	entries := make([]entry, 0, len(counts))
+
+	for value, count := range counts {
+		entries = append(entries, entry{value, count})
+	}
+
+	slices.SortFunc(entries, func(a, b entry) int {
 		if desc {
-			return cmp.Compare(m[a], m[b])
+			a, b = b, a
 		}
 
-		return cmp.Compare(m[b], m[a])
+		return cmp.Compare(a.count, b.count)
 	})
 
-	top3 := keys[:min(3, len(keys))]
-	result := 1
+	product := 1
 
-	for _, v := range top3 {
-		result *= v
+	for _, e := range entries[:min(3, len(entries))] {
+		product *= e.value
 	}
 
-	return result
+	return product
 }
 
 func main() {
@@ -66,8 +72,10 @@ func main() {
 		fmt.Println(part1(input))
 	case "2":
 		fmt.Println(part2(input))
+	case "bench":
+		bench.Run(input, part1, part2)
 	default:
-		fmt.Fprintln(os.Stderr, "usage: solve 1|2 < input.txt")
+		fmt.Fprintln(os.Stderr, "usage: solve 1|2|bench < input.txt")
 		os.Exit(2)
 	}
 }
