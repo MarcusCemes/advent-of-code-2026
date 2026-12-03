@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Usage:
-#   ./aoc new  DAY              create the files for a day
-#   ./aoc run  DAY [go|roc]     solve your input, and show the time
-#   ./aoc test [DAY] [go|roc]   compare answers with the files in data/
+#   ./aoc new  DAY                   create the files for a day
+#   ./aoc run  DAY [go|roc|rust]     solve your input, and show the time
+#   ./aoc test [DAY] [go|roc|rust]   compare answers with the files in data/
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
@@ -21,24 +21,38 @@ build() { # day lang
   case $2 in
     go) (cd go && mise exec -- go build -o "$out" "./day$1") ;;
     roc) mise exec -- roc build --output="$out" "roc/day$1/main.roc" >/dev/null ;;
+    rust) (cd rust && cargo build --quiet --release --bin "day$1" && cp "target/release/day$1" "$out") ;;
   esac
 }
 
-# Print "go" and/or "roc": the languages that have a solution for this day.
+# Print the path of a solution file.
+source_file() { # day lang
+  case $2 in
+    go) echo "go/day$1/main.go" ;;
+    roc) echo "roc/day$1/main.roc" ;;
+    rust) echo "rust/src/bin/day$1.rs" ;;
+  esac
+}
+
+# Print the languages that have a solution for this day.
 langs() { # day [lang]
   local l
-  for l in ${2:-go roc}; do
-    [[ -f $l/day$1/main.$l ]] && echo "$l"
+  for l in ${2:-go roc rust}; do
+    [[ -f $(source_file "$1" "$l") ]] && echo "$l"
   done
   return 0
 }
 
 new() { # day
-  mkdir -p "data/$1" "go/day$1" "roc/day$1"
+  local l file
+  mkdir -p "data/$1"
   # Never overwrite a file that already exists.
   touch "data/$1/input.txt" "data/$1/example.txt"
-  [[ -e go/day$1/main.go ]] || cp templates/main.go "go/day$1/"
-  [[ -e roc/day$1/main.roc ]] || cp templates/main.roc "roc/day$1/"
+  for l in go roc rust; do
+    file=$(source_file "$1" "$l")
+    mkdir -p "$(dirname "$file")"
+    [[ -e $file ]] || cp "templates/main.${file##*.}" "$file"
+  done
   echo "Created day $1. Paste the puzzle into data/$1/."
 }
 
@@ -99,7 +113,7 @@ test_all() { # [day] [lang]
 }
 
 cmd=${1:-}; shift || usage
-[[ ${2:-go} =~ ^(go|roc)$ && $# -le 2 ]] || usage
+[[ ${2:-go} =~ ^(go|roc|rust)$ && $# -le 2 ]] || usage
 if [[ $# -gt 0 ]]; then day=$(pad "$1") || usage; set -- "$day" "${@:2}"; fi
 case $cmd in
   new) [[ $# -eq 1 ]] || usage; new "$1" ;;
