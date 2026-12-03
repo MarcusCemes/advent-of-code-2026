@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Usage:
+#   ./aoc new  DAY              create the files for a day
+#   ./aoc run  DAY [go|roc]     solve your input, and show the time
+#   ./aoc test [DAY] [go|roc]   compare answers with the files in data/
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+usage() { sed -n '2,5s/^# \{0,1\}//p' "$0"; exit 2; }
+
+# Turn 1 or 01 into 01.
+pad() {
+  [[ "$1" =~ ^[0-9]{1,2}$ ]] || usage
+  printf '%02d' "$((10#$1))"
+}
+
+# Compile one day. The program goes in build/.
+build() { # day lang
+  local out="$PWD/build/day$1-$2"
+  mkdir -p build
+  case $2 in
+    go) (cd go && mise exec -- go build -o "$out" "./day$1") ;;
+    roc) mise exec -- roc build --output="$out" "roc/day$1/main.roc" >/dev/null ;;
+  esac
+}
+
+# Print "go" and/or "roc": the languages that have a solution for this day.
+langs() { # day [lang]
+  local l
+  for l in ${2:-go roc}; do
+    [[ -f $l/day$1/main.$l ]] && echo "$l"
+  done
+  return 0
+}
+
+new() { # day
+  mkdir -p "data/$1" "go/day$1" "roc/day$1"
+  # Never overwrite a file that already exists.
+  touch "data/$1/input.txt" "data/$1/example.txt"
+  [[ -e go/day$1/main.go ]] || cp templates/main.go "go/day$1/"
+  [[ -e roc/day$1/main.roc ]] || cp templates/main.roc "roc/day$1/"
+  echo "Created day $1. Paste the puzzle into data/$1/."
+}
+
+run() { # day [lang]
+  local l part t0 out found
+  found=$(langs "$@")
+  [[ -n $found ]] || { echo "No solution for day $1" >&2; exit 1; }
+  [[ -s data/$1/input.txt ]] || { echo "data/$1/input.txt is missing or empty" >&2; exit 1; }
+  for l in $found; do
+    build "$1" "$l"
+    for part in 1 2; do
+      t0=$(date +%s%N)
+      out=$("build/day$1-$l" $part <"data/$1/input.txt")
+      echo "day $1 $l part $part: $out ($((($(date +%s%N) - t0) / 1000000)) ms)"
+    done
+  done
+}
+
+pass=0 fail=0 skip=0
+
+test_day() { # day [lang]
+  local l txt part want got name
+  for l in $(langs "$@"); do
+    if ! build "$1" "$l"; then
+      echo "FAIL day $1 $l: does not build"; fail=$((fail + 1)); continue
+    fi
+    for txt in data/"$1"/*.txt; do
+      for part in 1 2; do
+        [[ -f ${txt%.txt}.part$part ]] || continue
+        name="day $1 $l part $part $(basename "$txt")"
+        want=$(<"${txt%.txt}.part$part")
+        if ! got=$("build/day$1-$l" $part <"$txt"); then
+          echo "FAIL $name: program failed"; fail=$((fail + 1))
+        elif [[ $got == TODO ]]; then
+          echo "todo $name"; skip=$((skip + 1))
+        elif [[ $got == "$want" ]]; then
+          echo "ok   $name"; pass=$((pass + 1))
+        else
+          echo "FAIL $name: got '$got', want '$want'"; fail=$((fail + 1))
+        fi
+      done
+    done
+  done
+}
+
+test_all() { # [day] [lang]
+  local d
+  if [[ $# -gt 0 ]]; then
+    test_day "$@"
+  else
+    for d in data/[0-9][0-9]; do
+      [[ -d $d ]] && test_day "${d#data/}"
+    done
+  fi
+  echo "$pass passed, $fail failed, $skip todo"
+  # Fail when nothing ran, so an empty test never looks like success.
+  [[ $fail -eq 0 && $((pass + skip)) -gt 0 ]]
+}
+
+cmd=${1:-}; shift || usage
+[[ ${2:-go} =~ ^(go|roc)$ && $# -le 2 ]] || usage
+if [[ $# -gt 0 ]]; then day=$(pad "$1") || usage; set -- "$day" "${@:2}"; fi
+case $cmd in
+  new) [[ $# -eq 1 ]] || usage; new "$1" ;;
+  run) [[ $# -ge 1 ]] || usage; run "$@" ;;
+  test) test_all "$@" ;;
+  *) usage ;;
+esac

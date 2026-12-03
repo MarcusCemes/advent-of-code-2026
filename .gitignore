@@ -1,0 +1,4 @@
+# Advent of Code asks people not to share puzzle inputs or text.
+/data/*
+!/data/.gitkeep
+/build/
