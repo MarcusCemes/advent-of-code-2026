@@ -24,11 +24,12 @@ func main() {
 
 	input := strings.TrimRight(string(data), "\r\n")
 
-	if len(os.Args) == 2 && os.Args[1] == "1" {
+	switch os.Args[1] {
+	case "1":
 		fmt.Println(part1(input))
-	} else if len(os.Args) == 2 && os.Args[1] == "2" {
+	case "2":
 		fmt.Println(part2(input))
-	} else {
+	default:
 		fmt.Fprintln(os.Stderr, "usage: solve 1|2 < input.txt")
 		os.Exit(2)
 	}
