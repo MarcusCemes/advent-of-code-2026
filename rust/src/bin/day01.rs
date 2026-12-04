@@ -1,4 +1,5 @@
 use std::{
+    cmp::Ordering,
     collections::HashMap,
     io::{self, Read},
 };
@@ -22,12 +23,12 @@ fn run(input: &str, desc: bool) -> u64 {
 
     let mut entries: Vec<_> = map.into_iter().collect();
 
-    if desc {
-        entries.sort_unstable_by(|a, b| a.1.cmp(&b.1));
-    } else {
-        entries.sort_unstable_by(|a, b| b.1.cmp(&a.1));
-    }
+    let sort_fn: fn(&(u64, u32), &(u64, u32)) -> Ordering = match desc {
+        true => |a, b| u32::cmp(&a.1, &b.1),
+        false => |a, b| u32::cmp(&b.1, &a.1),
+    };
 
+    entries.sort_unstable_by(sort_fn);
     entries.into_iter().take(3).map(|(k, _)| k).product()
 }
 

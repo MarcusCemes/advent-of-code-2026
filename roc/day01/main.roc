@@ -12,12 +12,17 @@ part2 : Str -> U64
 part2 = |input| run(input, False)
 
 run = |input, desc| {
+	sort_fn = match desc {
+		True => |(_, a), (_, b)| U64.order_relative_to(b, a)
+		False => |(_, a), (_, b)| U64.order_relative_to(a, b)
+	}
+
 	input
 		|> Str.split_on("\n")
 		|> List.keep_oks(U64.from_str)
 		|> List.fold(Dict.empty(), add_to_dict)
 		|> Dict.to_list
-		|> List.sort_with(sort_fn(desc))
+		|> List.sort_with(sort_fn)
 		|> List.iter
 		|> Iter.map(|(key, _)| key)
 		|> Iter.take_first(3)
@@ -29,11 +34,6 @@ add_to_dict = |counts, item| counts.update(
 	item,
 	|value| Ok(value.ok_or(0) + 1),
 )
-
-sort_fn = |desc| match desc {
-	True => |(_, a), (_, b)| U64.order_relative_to(b, a)
-	False => |(_, a), (_, b)| U64.order_relative_to(a, b)
-}
 
 # Call one part for about one second.
 # Prints: part number, median nanoseconds, number of calls.
